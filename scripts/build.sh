@@ -10,11 +10,59 @@ cd "$WORK"
 curl -fsSL https://github.com/openssl/openssl/releases/download/openssl-3.5.4/openssl-3.5.4.tar.gz -o openssl.tar.gz
 tar -xzf openssl.tar.gz
 cd openssl-3.5.4
-./Configure darwin64-x86_64-cc no-shared no-tests --prefix="$PREFIX"
+./Configure darwin64-x86_64-cc no-shared no-module no-tests --prefix="$PREFIX"
 make -j3
 make install_sw
+cat > "$WORK/check-legacy.c" <<'EOF'
+#include <openssl/provider.h>
+#include <openssl/evp.h>
+int main(void) {
+  OSSL_PROVIDER *def = OSSL_PROVIDER_load(NULL, "default");
+  OSSL_PROVIDER *legacy = OSSL_PROVIDER_load(NULL, "legacy");
+  EVP_MD *md4 = EVP_MD_fetch(NULL, "MD4", NULL);
+  EVP_CIPHER *rc4 = EVP_CIPHER_fetch(NULL, "RC4", NULL);
+  int ok = def && legacy && md4 && rc4;
+  EVP_MD_free(md4);
+  EVP_CIPHER_free(rc4);
+  OSSL_PROVIDER_unload(legacy);
+  OSSL_PROVIDER_unload(def);
+  return ok ? 0 : 1;
+}
+EOF
+cc -mmacosx-version-min=10.15 -I"$PREFIX/include" "$WORK/check-legacy.c" "$PREFIX/lib/libcrypto.a" -o "$WORK/check-legacy"
+"$WORK/check-legacy"
 cd "$WORK"
 git clone --depth 1 --branch 3.33.1 https://github.com/FreeRDP/FreeRDP.git freerdp
+# Debug build: reveal only the password field in FreeRDP's login dialog.
+python3 - "$WORK/freerdp/client/Mac" <<'PY'
+from pathlib import Path
+import sys
+import xml.etree.ElementTree as ET
+
+root = Path(sys.argv[1])
+files = list(root.rglob('PasswordDialog.xib'))
+assert len(files) == 1, 'Expected one PasswordDialog.xib'
+path = files[0]
+tree = ET.parse(path)
+outlets = [e for e in tree.iter('outlet') if e.get('property') == 'passwordText']
+assert len(outlets) == 1, 'Password field outlet not found'
+fields = [e for e in tree.iter() if e.get('id') == outlets[0].get('destination')]
+assert len(fields) == 1 and fields[0].tag == 'secureTextField', 'Unexpected password field'
+field = fields[0]
+field.tag = 'textField'
+cells = list(field.iter('secureTextFieldCell'))
+assert len(cells) == 1, 'Unexpected password cell'
+cells[0].tag = 'textFieldCell'
+for child in list(cells[0]):
+    if child.tag == 'allowedInputSourceLocales':
+        cells[0].remove(child)
+tree.write(path, encoding='UTF-8', xml_declaration=True)
+source = root / 'PasswordDialog.m'
+text = source.read_text()
+old = 'Authenticate to %@'
+assert text.count(old) == 1
+source.write_text(text.replace(old, 'Authenticate to %@ (debug: password visible)'))
+PY
 cmake -S freerdp -B freerdp-build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" -DBUILD_SHARED_LIBS=OFF \
