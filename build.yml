@@ -1,0 +1,20 @@
+name: Build macOS DMG
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build application and DMG
+        shell: bash
+        run: bash scripts/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RemoteDesktop-macOS-10.15-x86_64
+          path: dist/RemoteDesktop.dmg
+          if-no-files-found: error
