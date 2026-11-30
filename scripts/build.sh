@@ -62,6 +62,64 @@ text = source.read_text()
 old = 'Authenticate to %@'
 assert text.count(old) == 1
 source.write_text(text.replace(old, 'Authenticate to %@ (debug: password visible)'))
+
+# The legacy Mac client implements smart-sizing drawing and mouse mapping, but
+# does not update its client dimensions when the user resizes the window.
+delegate = root / 'cli' / 'AppDelegate.m'
+text = delegate.read_text()
+anchor = '\tmfc->view = (void *)mrdpView;'
+assert text.count(anchor) == 1
+text = text.replace(anchor, anchor + '''
+	[window setStyleMask:([window styleMask] | NSWindowStyleMaskResizable)];
+	[[NSNotificationCenter defaultCenter] addObserver:self
+	                                         selector:@selector(rdpWindowDidResize:)
+	                                             name:NSWindowDidResizeNotification
+	                                           object:window];''')
+anchor = '- (void)applicationWillBecomeActive:(NSNotification *)notification'
+assert text.count(anchor) == 1
+text = text.replace(anchor, '''- (void)rdpWindowDidResize:(NSNotification *)notification
+{
+	(void)notification;
+	if (!context || !mrdpView || !mrdpView.is_connected)
+		return;
+	NSRect area = [[window contentView] bounds];
+	if (area.size.width < 1 || area.size.height < 1)
+		return;
+	[mrdpView setFrame:area];
+	[mrdpView setScrollOffset:0 y:0 w:(int)area.size.width h:(int)area.size.height];
+	[mrdpView setNeedsDisplay:YES];
+}
+
+''' + anchor)
+anchor = '\t[view setFrame:innerRect];'
+assert text.count(anchor) == 1
+text = text.replace(anchor, anchor + '''
+	[view setAutoresizingMask:(NSViewWidthSizable | NSViewHeightSizable)];
+	[[view window] setContentAspectRatio:innerRect.size];''')
+anchor = '\t[[view window] setContentMaxSize:innerRect.size];'
+assert text.count(anchor) == 1
+text = text.replace(anchor, '\t[[view window] setContentMinSize:NSMakeSize(320, 240)];')
+delegate.write_text(text)
+
+# Keep mouse-move tracking valid after a window grows or shrinks.
+view = root / 'MRDPView.m'
+text = view.read_text()
+anchor = 'NSTrackingActiveWhenFirstResponder'
+assert text.count(anchor) == 1
+text = text.replace(anchor, anchor + ' | NSTrackingInVisibleRect')
+anchor = '\t\t[view setIs_connected:1];'
+assert text.count(anchor) == 1
+text = text.replace(anchor, anchor + '''
+		dispatch_async(dispatch_get_main_queue(), ^{
+			NSRect area = [[[view window] contentView] bounds];
+			if (area.size.width >= 1 && area.size.height >= 1)
+			{
+				[view setFrame:area];
+				[view setScrollOffset:0 y:0 w:(int)area.size.width h:(int)area.size.height];
+				[view setNeedsDisplay:YES];
+			}
+		});''')
+view.write_text(text)
 PY
 cmake -S freerdp -B freerdp-build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
