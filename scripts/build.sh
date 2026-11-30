@@ -20,7 +20,7 @@ cmake -S freerdp -B freerdp-build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" -DBUILD_SHARED_LIBS=OFF \
   -DOPENSSL_ROOT_DIR="$PREFIX" -DOPENSSL_USE_STATIC_LIBS=TRUE \
   -DWITH_CLIENT_MAC=ON -DWITH_X11=OFF -DWITH_SERVER=OFF \
-  -DWITH_CLIENT_SDL2=OFF -DWITH_CLIENT_SDL3=OFF -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF -DWITH_OPUS=OFF \
+  -DWITH_CLIENT_SDL2=OFF -DWITH_CLIENT_SDL3=OFF -DWITH_FFMPEG=OFF -DWITH_SWSCALE=OFF -DWITH_OPUS=OFF -DCHANNEL_URBDRC=OFF -DWITH_JSON_DISABLED=ON -DWITH_CLIPRDR_FILE_APPLE=OFF \
   -DWITH_CUPS=OFF -DWITH_PCSC=OFF -DWITH_PULSE=OFF -DWITH_MANPAGES=OFF \
   -DWITH_JPEG=OFF -DWITH_CAIRO=OFF -DWITH_WEBVIEW=OFF -DBUILD_TESTING=OFF
 cmake --build freerdp-build --parallel 3
@@ -55,6 +55,8 @@ for binary in "$APP/Contents/MacOS/RemoteDesktop" "$INNER/MacOS/MacFreeRDP"; do
     echo "Unexpected dependency on a build-machine library" >&2; exit 1
   fi
 done
+cp "$WORK/freerdp/LICENSE" "$APP/Contents/Resources/FreeRDP-LICENSE.txt"
+cp "$WORK/openssl-3.5.4/LICENSE.txt" "$APP/Contents/Resources/OpenSSL-LICENSE.txt"
 codesign --force --deep --sign - "$APP"
 mkdir -p "$WORK/dmg"
 cp -R "$APP" "$WORK/dmg/"
