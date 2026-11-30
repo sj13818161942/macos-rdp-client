@@ -6,10 +6,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let port = NSTextField(string: "3389")
     let user = NSTextField(string: "")
     let fullScreen = NSButton(checkboxWithTitle: "全屏", target: nil, action: nil)
+    let sharedFolderLabel = NSTextField(labelWithString: "未共享文件夹")
+    var sharedFolderURL: URL?
     var clients = [Process]()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 300), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 410), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "远程桌面"
         window.center()
         let content = window.contentView!
@@ -18,22 +20,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             field.frame = NSRect(x: CGFloat(x), y: CGFloat(y), width: CGFloat(w), height: 22)
             content.addSubview(field)
         }
-        label("Windows 计算机", 30, 248, 130)
-        label("IP 地址或主机名", 30, 204, 130)
-        label("端口", 30, 164, 130)
-        label("用户名（可选）", 30, 124, 130)
-        host.frame = NSRect(x: 170, y: 201, width: 275, height: 25)
+        label("Windows 计算机", 30, 358, 130)
+        label("IP 地址或主机名", 30, 314, 130)
+        label("端口", 30, 274, 130)
+        label("用户名（可选）", 30, 234, 130)
+        host.frame = NSRect(x: 170, y: 311, width: 275, height: 25)
         host.placeholderString = "例如 192.168.1.10"
-        port.frame = NSRect(x: 170, y: 161, width: 100, height: 25)
-        user.frame = NSRect(x: 170, y: 121, width: 275, height: 25)
-        fullScreen.frame = NSRect(x: 170, y: 82, width: 100, height: 24)
+        port.frame = NSRect(x: 170, y: 271, width: 100, height: 25)
+        user.frame = NSRect(x: 170, y: 231, width: 275, height: 25)
+        fullScreen.frame = NSRect(x: 170, y: 192, width: 100, height: 24)
         [host, port, user, fullScreen].forEach { content.addSubview($0) }
+        label("共享文件夹（可选）", 30, 155, 145)
+        let chooseFolder = NSButton(title: "选择…", target: self, action: #selector(chooseSharedFolder))
+        chooseFolder.frame = NSRect(x: 170, y: 151, width: 90, height: 28)
+        content.addSubview(chooseFolder)
+        let clearFolder = NSButton(title: "取消共享", target: self, action: #selector(clearSharedFolder))
+        clearFolder.frame = NSRect(x: 265, y: 151, width: 100, height: 28)
+        content.addSubview(clearFolder)
+        sharedFolderLabel.frame = NSRect(x: 30, y: 120, width: 415, height: 22)
+        sharedFolderLabel.lineBreakMode = .byTruncatingMiddle
+        content.addSubview(sharedFolderLabel)
+        label("远程 Windows 可以读取和修改所选文件夹中的文件。", 30, 92, 425)
         let connect = NSButton(title: "连接", target: self, action: #selector(connectClicked))
         connect.frame = NSRect(x: 340, y: 30, width: 105, height: 32)
         connect.keyEquivalent = "\r"
         content.addSubview(connect)
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    @objc func chooseSharedFolder() {
+        let panel = NSOpenPanel()
+        panel.title = "选择要共享到远程 Windows 的文件夹"
+        panel.message = "远程计算机可读取和修改此文件夹中的文件。"
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard !url.path.contains(",") else {
+            alert("文件夹路径不能包含逗号，请选择其他文件夹。")
+            return
+        }
+        sharedFolderURL = url
+        sharedFolderLabel.stringValue = "共享：\(url.path)"
+        sharedFolderLabel.toolTip = url.path
+    }
+
+    @objc func clearSharedFolder() {
+        sharedFolderURL = nil
+        sharedFolderLabel.stringValue = "未共享文件夹"
+        sharedFolderLabel.toolTip = nil
     }
 
     @objc func connectClicked() {
@@ -48,9 +85,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let executable = resources.appendingPathComponent("MacFreeRDP.app/Contents/MacOS/MacFreeRDP")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { alert("未找到远程桌面组件，请重新安装。") ; return }
         let destination = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        var args = ["/v:\(destination):\(portNumber)"]
+        var args = ["/v:\(destination):\(portNumber)", "/smart-sizing:on"]
         if !username.isEmpty { args.append("/u:\(username)") }
         if fullScreen.state == .on { args.append("/f") }
+        if let folder = sharedFolderURL {
+            var isDirectory: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
+                alert("共享文件夹不存在，请重新选择。")
+                return
+            }
+            args.append("/drive:MacShare,\(folder.path)")
+        }
         let process = Process()
         process.executableURL = executable
         process.arguments = args
