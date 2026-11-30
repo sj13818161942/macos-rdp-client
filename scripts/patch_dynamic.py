@@ -5,6 +5,7 @@ Run after the window scaling patch embedded in build.sh. This is intentionally
 version-pinned; assertions stop the build when upstream context changes.
 """
 from pathlib import Path
+import re
 import sys
 
 root = Path(sys.argv[1])
@@ -119,10 +120,17 @@ view = replace_once(view, '\t[view setFrameSize:NSMakeSize(mfc->width, mfc->heig
 # The upstream resize releases the CGContext and reallocates its framebuffer on
 # the RDP thread, while drawRect may access the old CGContext on the UI thread.
 # Hold the same lock during framebuffer replacement and image snapshot/drawing.
+start = view.index('- (void)drawRect:(NSRect)rect')
+following = re.search(r'\n[-+]\s*\(', view[start + 1:])
+assert following, 'Method following drawRect not found'
+end = start + 1 + following.start()
+draw = view[start:end]
 anchor = '\tif (self->bitmap_context)\n\t{'
-view = replace_once(view, anchor, '\t@synchronized([MRDPView class]) {\n' + anchor)
-anchor = '\n}\n- (void)onPasteboardTimerFired:(NSTimer *)timer'
-view = replace_once(view, anchor, '\n\t}\n' + anchor)
+draw = replace_once(draw, anchor, '\t@synchronized([MRDPView class]) {\n' + anchor)
+end_brace = draw.rfind('\n}')
+assert end_brace >= 0, 'drawRect closing brace not found'
+draw = draw[:end_brace] + '\n\t}' + draw[end_brace:]
+view = view[:start] + draw + view[end:]
 anchor = '\tCGContextRef old_context = view->bitmap_context;'
 view = replace_once(view, anchor, '\t@synchronized([MRDPView class]) {\n' + anchor)
 anchor = '\tmfc->client_width = mfc->width;'
