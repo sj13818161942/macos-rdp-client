@@ -21,7 +21,9 @@ replace_once(anchor, anchor + '''
 
 # AppKit routes Command shortcuts through key equivalents before keyDown:.
 # Forward select-all ourselves, including key-up (macOS may not deliver a
-# key-up event while Command remains held). Command-left is macOS's equivalent
+# key-up event while Command remains held). Handle both key equivalents and
+# direct keyDown delivery to avoid a stuck A when no key-up is sent.
+# Command-left is macOS's equivalent
 # of Home. Temporarily release the translated Control so it means Home rather
 # than Control-Home, and restore it while Command remains held.
 anchor = '- (void)keyDown:(NSEvent *)event\n{'
@@ -43,21 +45,29 @@ replace_once(anchor, '''- (BOOL)macSendHomeForEvent:(NSEvent *)event
 \treturn YES;
 }
 
-- (BOOL)performKeyEquivalent:(NSEvent *)event
+- (BOOL)macSendSelectAllForEvent:(NSEvent *)event
 {
-\tif ([self macSendHomeForEvent:event]) return YES;
 \tNSUInteger relevant = [event modifierFlags] & (NSEventModifierFlagCommand |
 \t    NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
 \tNSString *chars = [[event charactersIgnoringModifiers] lowercaseString];
-\tif (is_connected && relevant == NSEventModifierFlagCommand && [chars isEqualToString:@"a"])
-\t{
-\t\t[self keyDown:event];
-\t\t[self keyUp:event];
-\t\treturn YES;
-\t}
+\tif (!is_connected || relevant != NSEventModifierFlagCommand || ![chars isEqualToString:@"a"])
+\t\treturn NO;
+\t[self flagsChanged:event];
+\tDWORD keyCode = fixKeyCode([event keyCode], [chars characterAtIndex:0], mfc->appleKeyboardType);
+\tDWORD vkcode = GetVirtualKeyCodeFromKeycode(keyCode, WINPR_KEYCODE_TYPE_APPLE);
+\tDWORD scancode = GetVirtualScanCodeFromVirtualKeyCode(vkcode, 4);
+\tDWORD ext = scancode & KBDEXT;
+\tfreerdp_input_send_keyboard_event(instance->context->input, KBD_FLAGS_DOWN | ext, scancode & 0xFF);
+\tfreerdp_input_send_keyboard_event(instance->context->input, KBD_FLAGS_RELEASE | ext, scancode & 0xFF);
+\treturn YES;
+}
+
+- (BOOL)performKeyEquivalent:(NSEvent *)event
+{
+\tif ([self macSendHomeForEvent:event] || [self macSendSelectAllForEvent:event]) return YES;
 \treturn [super performKeyEquivalent:event];
 }
 
 ''' + anchor + '''
-\tif ([self macSendHomeForEvent:event]) return;''')
+\tif ([self macSendHomeForEvent:event] || [self macSendSelectAllForEvent:event]) return;''')
 path.write_text(text)
