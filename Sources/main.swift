@@ -85,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let executable = resources.appendingPathComponent("MacFreeRDP.app/Contents/MacOS/MacFreeRDP")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { alert("未找到远程桌面组件，请重新安装。") ; return }
         let destination = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        var args = ["/v:\(destination):\(portNumber)", "+dynamic-resolution"]
+        var args = ["/v:\(destination):\(portNumber)", "/size:1920x1080", "+dynamic-resolution"]
         if !username.isEmpty { args.append("/u:\(username)") }
         if fullScreen.state == .on { args.append("/f") }
         if let folder = sharedFolderURL {
