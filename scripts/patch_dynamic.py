@@ -155,11 +155,16 @@ delegate_path = root / 'cli' / 'AppDelegate.m'
 delegate = delegate_path.read_text()
 delegate = replace_once(delegate, 'void mac_set_view_size(rdpContext *context, MRDPView *view);',
     'void mac_set_view_size(rdpContext *context, MRDPView *view);\n'
-    'void mac_request_display_resize(UINT32 width, UINT32 height);')
+    'void mac_request_display_resize(UINT32 width, UINT32 height);\n'
+    'static BOOL macWindowBaselineSet = FALSE;\n'
+    'static NSSize macWindowBaseline = { 0, 0 };')
 delegate = replace_once(delegate, '\t[[view window] setContentAspectRatio:innerRect.size];',
                         '\t/* The remote resolution follows the window aspect ratio. */')
 anchor = '\t[mrdpView setNeedsDisplay:YES];\n}'
 delegate = replace_once(delegate, anchor, '''\t[mrdpView setNeedsDisplay:YES];
+\t/* Preserve the requested initial resolution until the window changes. */
+\tif (!macWindowBaselineSet || NSEqualSizes(area.size, macWindowBaseline)) return;
+\tmacWindowBaseline = area.size;
 \t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpSendDisplaySize) object:nil];
 \t[self performSelector:@selector(rdpSendDisplaySize) withObject:nil afterDelay:0.7];
 }
@@ -175,8 +180,9 @@ delegate = replace_once(delegate, anchor, '''\t[mrdpView setNeedsDisplay:YES];
 - (void)rdpDisplayReady:(NSNotification *)notification
 {
 \t(void)notification;
-\t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpSendDisplaySize) object:nil];
-\t[self performSelector:@selector(rdpSendDisplaySize) withObject:nil afterDelay:0.7];
+\tif (!context || !mrdpView || !mrdpView.is_connected || macWindowBaselineSet) return;
+\tmacWindowBaseline = [[window contentView] bounds].size;
+\tmacWindowBaselineSet = TRUE;
 }''')
 anchor = '\t                                           object:window];'
 delegate = replace_once(delegate, anchor, anchor + '''

@@ -122,6 +122,7 @@ text = text.replace(anchor, anchor + '''
 view.write_text(text)
 PY
 python3 "$ROOT/scripts/patch_dynamic.py" "$WORK/freerdp/client/Mac"
+python3 "$ROOT/scripts/patch_keyboard.py" "$WORK/freerdp/client/Mac"
 cmake -S freerdp -B freerdp-build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" -DBUILD_SHARED_LIBS=OFF \
