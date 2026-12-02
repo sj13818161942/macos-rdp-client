@@ -33,6 +33,7 @@ cc -mmacosx-version-min=10.15 -I"$PREFIX/include" "$WORK/check-legacy.c" "$PREFI
 "$WORK/check-legacy"
 cd "$WORK"
 git clone --depth 1 --branch 3.33.1 https://github.com/FreeRDP/FreeRDP.git freerdp
+python3 "$ROOT/scripts/patch_drive_zone.py" "$WORK/freerdp"
 # Debug build: reveal only the password field in FreeRDP's login dialog.
 python3 - "$WORK/freerdp/client/Mac" <<'PY'
 from pathlib import Path
