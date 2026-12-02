@@ -5,7 +5,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     let host = NSTextField(string: "")
     let port = NSTextField(string: "3389")
     let user = NSTextField(string: "")
-    let fullScreen = NSButton(checkboxWithTitle: "全屏", target: nil, action: nil)
     let sharedFolderLabel = NSTextField(labelWithString: "未共享文件夹")
     var sharedFolderURL: URL?
     var clients = [Process]()
@@ -42,8 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         host.placeholderString = "例如 192.168.1.10"
         port.frame = NSRect(x: 170, y: 271, width: 100, height: 25)
         user.frame = NSRect(x: 170, y: 231, width: 275, height: 25)
-        fullScreen.frame = NSRect(x: 170, y: 192, width: 100, height: 24)
-        [host, port, user, fullScreen].forEach { content.addSubview($0) }
+        label("远程分辨率：1920 × 1080", 170, 192, 275)
+        [host, port, user].forEach { content.addSubview($0) }
         label("共享文件夹（可选）", 30, 155, 145)
         let chooseFolder = NSButton(title: "选择…", target: self, action: #selector(chooseSharedFolder))
         chooseFolder.frame = NSRect(x: 170, y: 151, width: 90, height: 28)
@@ -119,9 +118,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let executable = resources.appendingPathComponent("MacFreeRDP.app/Contents/MacOS/MacFreeRDP")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { alert("未找到远程桌面组件，请重新安装。") ; return }
         let destination = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        var args = ["/v:\(destination):\(portNumber)", "/size:1920x1080", "+dynamic-resolution"]
+        var args = ["/v:\(destination):\(portNumber)", "/size:1920x1080", "+smart-sizing"]
         if !username.isEmpty { args.append("/u:\(username)") }
-        if fullScreen.state == .on { args.append("/f") }
         if let folder = sharedFolderURL {
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory), isDirectory.boolValue else {
