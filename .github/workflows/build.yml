@@ -11,12 +11,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build application and DMG
+        id: build
         shell: bash
         run: |
           sed -i '' $'s/\r$//' scripts/build.sh
           bash scripts/build.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: RemoteDesktop-macOS-10.15-x86_64
-          path: dist/RemoteDesktop.dmg
+          name: RemoteDesktop-v${{ steps.build.outputs.version }}-macOS-10.15-x86_64
+          path: dist/RemoteDesktop-v${{ steps.build.outputs.version }}.dmg
           if-no-files-found: error
