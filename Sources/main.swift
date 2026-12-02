@@ -1,6 +1,6 @@
 import Cocoa
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     var window: NSWindow!
     let host = NSTextField(string: "")
     let port = NSTextField(string: "3389")
@@ -10,7 +10,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var sharedFolderURL: URL?
     var clients = [Process]()
 
+    private let defaults = UserDefaults.standard
+    private let hostKey = "lastHost"
+    private let portKey = "lastPort"
+    private let userKey = "lastUser"
+    private let sharedFolderKey = "lastSharedFolder"
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        host.stringValue = defaults.string(forKey: hostKey) ?? ""
+        port.stringValue = defaults.string(forKey: portKey) ?? "3389"
+        user.stringValue = defaults.string(forKey: userKey) ?? ""
+        [host, port, user].forEach { $0.delegate = self }
+        if let path = defaults.string(forKey: sharedFolderKey), !path.isEmpty {
+            sharedFolderURL = URL(fileURLWithPath: path, isDirectory: true)
+            updateSharedFolderLabel()
+        }
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 410), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
         window.title = "远程桌面"
         window.center()
@@ -49,6 +63,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.activate(ignoringOtherApps: true)
     }
 
+    func controlTextDidChange(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField else { return }
+        let value = field.currentEditor()?.string ?? field.stringValue
+        if field === host { defaults.set(value, forKey: hostKey) }
+        else if field === port { defaults.set(value, forKey: portKey) }
+        else if field === user { defaults.set(value, forKey: userKey) }
+    }
+
+    private func updateSharedFolderLabel() {
+        guard let folder = sharedFolderURL else {
+            sharedFolderLabel.stringValue = "未共享文件夹"
+            sharedFolderLabel.toolTip = nil
+            return
+        }
+        var isDirectory: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: folder.path, isDirectory: &isDirectory) && isDirectory.boolValue
+        sharedFolderLabel.stringValue = exists ? "共享：\(folder.path)" : "共享文件夹不可用，请重新选择：\(folder.path)"
+        sharedFolderLabel.toolTip = folder.path
+    }
+
     @objc func chooseSharedFolder() {
         let panel = NSOpenPanel()
         panel.title = "选择要共享到远程 Windows 的文件夹"
@@ -63,14 +97,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         sharedFolderURL = url
-        sharedFolderLabel.stringValue = "共享：\(url.path)"
-        sharedFolderLabel.toolTip = url.path
+        defaults.set(url.path, forKey: sharedFolderKey)
+        updateSharedFolderLabel()
     }
 
     @objc func clearSharedFolder() {
         sharedFolderURL = nil
-        sharedFolderLabel.stringValue = "未共享文件夹"
-        sharedFolderLabel.toolTip = nil
+        defaults.removeObject(forKey: sharedFolderKey)
+        updateSharedFolderLabel()
     }
 
     @objc func connectClicked() {
