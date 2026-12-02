@@ -71,7 +71,8 @@ text = delegate.read_text()
 anchor = '\tmfc->view = (void *)mrdpView;'
 assert text.count(anchor) == 1
 text = text.replace(anchor, anchor + '''
-	[window setStyleMask:([window styleMask] | NSWindowStyleMaskResizable)];
+	/* Keep the display window fixed; smart sizing fits it on small screens. */
+	[window setStyleMask:([window styleMask] & ~NSWindowStyleMaskResizable)];
 	[[NSNotificationCenter defaultCenter] addObserver:self
 	                                         selector:@selector(rdpWindowDidResize:)
 	                                             name:NSWindowDidResizeNotification

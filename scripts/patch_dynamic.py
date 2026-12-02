@@ -268,10 +268,7 @@ delegate = replace_once(delegate, anchor, '''\t[mrdpView setNeedsDisplay:YES];
 - (BOOL)windowShouldZoom:(NSWindow *)sender toFrame:(NSRect)frame
 {
 \t(void)sender; (void)frame;
-\t/* The zoom frame can be applied after this delegate returns. */
-\t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpQueueUserWindowChange) object:nil];
-\t[self performSelector:@selector(rdpQueueUserWindowChange) withObject:nil afterDelay:0.7];
-\treturn YES;
+\treturn NO;
 }
 
 - (void)rdpDisplayReady:(NSNotification *)notification
@@ -315,7 +312,12 @@ delegate = replace_once(delegate, anchor, anchor + '''
 \t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpFullscreenDidChange:)
 \t                                             name:NSWindowDidExitFullScreenNotification object:window];
 \tif (![window delegate]) [window setDelegate:(id<NSWindowDelegate>)self];
-\t[window setMaxSize:NSMakeSize(10000, 10000)];''')
+\t/* Disable the green zoom/full-screen button and system full-screen entry. */
+\t[window setStyleMask:([window styleMask] & ~NSWindowStyleMaskResizable)];
+\tNSWindowCollectionBehavior behavior = [window collectionBehavior];
+\tbehavior &= ~(NSWindowCollectionBehaviorFullScreenPrimary | NSWindowCollectionBehaviorFullScreenAuxiliary);
+\t[window setCollectionBehavior:(behavior | NSWindowCollectionBehaviorFullScreenNone)];
+\t[[window standardWindowButton:NSWindowZoomButton] setEnabled:NO];''')
 # Keep the initially requested desktop resolution, but fit its containing
 # window inside a smaller screen's visible area in AppKit logical points.
 anchor = '\touterRect.size = [[view window] frameRectForContentRect:innerRect].size;'
@@ -338,4 +340,7 @@ head, tail = delegate[:start], delegate[start:]
 tail = replace_once(tail, 'mac_set_view_size(context, mfc->view);',
                     '[_singleDelegate rdpWindowDidResize:nil];')
 delegate = head + tail
+# The session is always windowed, even if an external setting requests fullscreen.
+delegate = replace_once(delegate, '''\tif (freerdp_settings_get_bool(context->settings, FreeRDP_Fullscreen))
+\t\t[[view window] toggleFullScreen:nil];''', '')
 delegate_path.write_text(delegate)
