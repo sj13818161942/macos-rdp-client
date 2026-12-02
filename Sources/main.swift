@@ -6,6 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     let port = NSTextField(string: "3389")
     let user = NSTextField(string: "")
     let resolution = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let resolutions = [("1920 × 1080", "1920x1080"),
+                               ("1600 × 900", "1600x900"),
+                               ("1280 × 720", "1280x720")]
     let sharedFolderLabel = NSTextField(labelWithString: "未共享文件夹")
     var sharedFolderURL: URL?
     var clients = [Process]()
@@ -48,7 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         user.frame = NSRect(x: 170, y: 231, width: 275, height: 25)
         label("远程分辨率", 30, 194, 130)
         resolution.frame = NSRect(x: 170, y: 190, width: 190, height: 28)
-        resolution.addItems(withTitles: ["1920 × 1080", "1280 × 720"])
+        resolution.addItems(withTitles: resolutions.map { $0.0 })
         resolution.selectItem(at: 0)
         content.addSubview(resolution)
         [host, port, user].forEach { content.addSubview($0) }
@@ -127,7 +130,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let executable = resources.appendingPathComponent("MacFreeRDP.app/Contents/MacOS/MacFreeRDP")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { alert("未找到远程桌面组件，请重新安装。") ; return }
         let destination = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        let desktopSize = resolution.indexOfSelectedItem == 1 ? "1280x720" : "1920x1080"
+        let selectedResolution = resolution.indexOfSelectedItem
+        let desktopSize = resolutions.indices.contains(selectedResolution)
+            ? resolutions[selectedResolution].1 : resolutions[0].1
         var args = ["/v:\(destination):\(portNumber)", "/size:\(desktopSize)", "+smart-sizing"]
         if !username.isEmpty { args.append("/u:\(username)") }
         if let folder = sharedFolderURL {
