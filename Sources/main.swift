@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
     let host = NSTextField(string: "")
     let port = NSTextField(string: "3389")
     let user = NSTextField(string: "")
+    let resolution = NSPopUpButton(frame: .zero, pullsDown: false)
     let sharedFolderLabel = NSTextField(labelWithString: "未共享文件夹")
     var sharedFolderURL: URL?
     var clients = [Process]()
@@ -41,7 +42,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         host.placeholderString = "例如 192.168.1.10"
         port.frame = NSRect(x: 170, y: 271, width: 100, height: 25)
         user.frame = NSRect(x: 170, y: 231, width: 275, height: 25)
-        label("远程分辨率：1920 × 1080", 170, 192, 275)
+        label("远程分辨率", 30, 194, 130)
+        resolution.frame = NSRect(x: 170, y: 190, width: 190, height: 28)
+        resolution.addItems(withTitles: ["1920 × 1080", "1280 × 720"])
+        resolution.selectItem(at: 0)
+        content.addSubview(resolution)
         [host, port, user].forEach { content.addSubview($0) }
         label("共享文件夹（可选）", 30, 155, 145)
         let chooseFolder = NSButton(title: "选择…", target: self, action: #selector(chooseSharedFolder))
@@ -118,7 +123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
         let executable = resources.appendingPathComponent("MacFreeRDP.app/Contents/MacOS/MacFreeRDP")
         guard FileManager.default.isExecutableFile(atPath: executable.path) else { alert("未找到远程桌面组件，请重新安装。") ; return }
         let destination = address.contains(":") && !address.hasPrefix("[") ? "[\(address)]" : address
-        var args = ["/v:\(destination):\(portNumber)", "/size:1920x1080", "+smart-sizing"]
+        let desktopSize = resolution.indexOfSelectedItem == 1 ? "1280x720" : "1920x1080"
+        var args = ["/v:\(destination):\(portNumber)", "/size:\(desktopSize)", "+smart-sizing"]
         if !username.isEmpty { args.append("/u:\(username)") }
         if let folder = sharedFolderURL {
             var isDirectory: ObjCBool = false
