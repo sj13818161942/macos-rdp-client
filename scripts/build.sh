@@ -3,6 +3,8 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/build"
 PREFIX="$WORK/deps"
+# Bump by 0.1 for each subsequent release.
+APP_VERSION="1.8"
 export MACOSX_DEPLOYMENT_TARGET=10.15
 mkdir -p "$WORK" "$PREFIX" "$ROOT/dist"
 cd "$WORK"
@@ -144,7 +146,7 @@ cp -R "$WORK/install/share/"*.nib "$INNER/Resources/"
 cp "$WORK/install/share/FreeRDP.icns" "$INNER/Resources/"
 cp "$WORK/install/share/"*.strings "$INNER/Resources/en.lproj/"
 swiftc -target x86_64-apple-macosx10.15 "$ROOT/Sources/main.swift" -o "$APP/Contents/MacOS/RemoteDesktop"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
+cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -152,8 +154,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <key>CFBundleIdentifier</key><string>com.sj13818161942.remotedesktop</string>
 <key>CFBundleExecutable</key><string>RemoteDesktop</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
-<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>$APP_VERSION</string>
+<key>CFBundleVersion</key><string>$APP_VERSION</string>
 <key>LSMinimumSystemVersion</key><string>10.15</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
@@ -171,4 +173,7 @@ codesign --force --deep --sign - "$APP"
 mkdir -p "$WORK/dmg"
 cp -R "$APP" "$WORK/dmg/"
 ln -s /Applications "$WORK/dmg/Applications"
-hdiutil create -volname "Remote Desktop" -srcfolder "$WORK/dmg" -ov -format UDZO "$ROOT/dist/RemoteDesktop.dmg"
+hdiutil create -volname "Remote Desktop" -srcfolder "$WORK/dmg" -ov -format UDZO "$ROOT/dist/RemoteDesktop-v${APP_VERSION}.dmg"
+if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+  printf 'version=%s\n' "$APP_VERSION" >> "$GITHUB_OUTPUT"
+fi
