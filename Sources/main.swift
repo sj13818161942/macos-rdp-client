@@ -26,7 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSTextFieldDelegate {
             updateSharedFolderLabel()
         }
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 410), styleMask: [.titled, .closable, .miniaturizable], backing: .buffered, defer: false)
-        window.title = "远程桌面"
+        if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String, !version.isEmpty {
+            window.title = "远程桌面 \(version)"
+        } else {
+            window.title = "远程桌面"
+        }
         window.center()
         let content = window.contentView!
         func label(_ title: String, _ x: Int, _ y: Int, _ w: Int) {
