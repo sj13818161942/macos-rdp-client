@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Experimental shortcut routing for an unpatched FreeRDP 3.33.1 Mac client.
+"""Route selected macOS shortcuts in the FreeRDP 3.33.1 Mac client.
 
-Not used by the production build. Apply instead of patch_keyboard.py, after
-patch_dynamic.py. Requires real macOS event-routing and RDP regression tests.
+Run after patch_dynamic.py. Requires macOS event-routing and RDP tests.
 """
 from pathlib import Path
 import sys
@@ -45,9 +44,10 @@ view = replace_once(view, anchor, '''static NSMutableIndexSet *macConsumedShortc
 \t    NSEventModifierFlagControl | NSEventModifierFlagOption | NSEventModifierFlagShift);
 \tif (modifiers != NSEventModifierFlagCommand) return NO;
 \tNSString *characters = [[event charactersIgnoringModifiers] lowercaseString];
-\tBOOL isHome = code == 123; /* ANSI/ISO Apple Left Arrow */
+\t/* The user explicitly chose Command+A to mean Windows Home. */
+\tBOOL isHome = code == 123 || [characters isEqualToString:@"a"];
 \tBOOL supported = [characters length] == 1 &&
-\t    [@"acvxzysf" rangeOfString:characters].location != NSNotFound;
+\t    [@"cvxzysf" rangeOfString:characters].location != NSNotFound;
 \tif (!isHome && !supported) return NO;
 \t[macConsumedShortcutKeys addIndex:code];
 \tif ([event isARepeat]) return YES;

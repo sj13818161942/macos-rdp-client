@@ -65,6 +65,7 @@ BOOL mac_request_display_resize(UINT32 width, UINT32 height)
         layout.PhysicalHeight = (UINT32)(height * 25.4 / 75.0 + 0.5);
         layout.DesktopScaleFactor = 100;
         layout.DeviceScaleFactor = 100;
+        NSLog(@"[RDP display] sending user resize %u x %u", width, height);
         UINT result = macDisplayControl->SendMonitorLayout(macDisplayControl, 1, &layout);
         if (result == CHANNEL_RC_OK) { macLastWidth = width; macLastHeight = height; }
         else NSLog(@"Display resize failed: %u", result);
@@ -138,6 +139,14 @@ view = replace_once(view,
     '\t     freerdp_settings_get_bool(mfc->common.context.settings, FreeRDP_DynamicResolutionUpdate)) &&')
 view = replace_once(view, '\t[view setFrameSize:NSMakeSize(mfc->width, mfc->height)];',
                     '\t/* Keep the view at the user-selected window size. */')
+anchor = '\tview->bitmap_context = mac_create_bitmap_context(instance->context);'
+view = replace_once(view, anchor, anchor + '''
+\tNSLog(@"[RDP display] connected framebuffer %u x %u",
+\t      freerdp_settings_get_uint32(instance->context->settings, FreeRDP_DesktopWidth),
+\t      freerdp_settings_get_uint32(instance->context->settings, FreeRDP_DesktopHeight));''')
+anchor = '\tmfc->height = freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight);'
+view = replace_once(view, anchor, anchor + '''
+\tNSLog(@"[RDP display] server resized framebuffer %u x %u", mfc->width, mfc->height);''')
 # The upstream resize releases the CGContext and reallocates its framebuffer on
 # the RDP thread, while drawRect may access the old CGContext on the UI thread.
 # Hold the same lock during framebuffer replacement and image snapshot/drawing.
@@ -175,12 +184,19 @@ client_path.write_text(client)
 delegate_path = root / 'cli' / 'AppDelegate.m'
 delegate = delegate_path.read_text()
 delegate = replace_once(delegate, '#import "AppDelegate.h"', '#import "AppDelegate.h"\n#include <math.h>')
+anchor = '\t\tWINPR_ASSERT(settings);'
+delegate = replace_once(delegate, anchor, anchor + '''
+\t\tNSLog(@"[RDP display] initial request %u x %u",
+\t\t      freerdp_settings_get_uint32(settings, FreeRDP_DesktopWidth),
+\t\t      freerdp_settings_get_uint32(settings, FreeRDP_DesktopHeight));''')
 delegate = replace_once(delegate, 'void mac_set_view_size(rdpContext *context, MRDPView *view);',
     'void mac_set_view_size(rdpContext *context, MRDPView *view);\n'
     'BOOL mac_request_display_resize(UINT32 width, UINT32 height);\n'
     'static BOOL macWindowBaselineSet = FALSE;\n'
     'static BOOL macWindowResizePending = FALSE;\n'
     'static BOOL macInitialFullscreenEntered = FALSE;\n'
+    'static BOOL macUserIsResizing = FALSE;\n'
+    'static BOOL macUserFullscreenChange = FALSE;\n'
     'static NSSize macWindowBaseline = { 0, 0 };')
 delegate = replace_once(delegate, '''\t\tif (freerdp_settings_get_bool(settings, FreeRDP_Fullscreen))
 \t\t{
@@ -194,8 +210,8 @@ delegate = replace_once(delegate, '\t[[view window] setContentAspectRatio:innerR
                         '\t/* The remote resolution follows the window aspect ratio. */')
 anchor = '\t[mrdpView setNeedsDisplay:YES];\n}'
 delegate = replace_once(delegate, anchor, '''\t[mrdpView setNeedsDisplay:YES];
-\t/* Preserve the requested initial resolution until the window changes. */
-\tif (!macWindowBaselineSet || NSEqualSizes(area.size, macWindowBaseline)) return;
+\t/* Only live user resizing may request a remote size during this event. */
+\tif (!macWindowBaselineSet || !macUserIsResizing || NSEqualSizes(area.size, macWindowBaseline)) return;
 \tmacWindowBaseline = area.size;
 \tmacWindowResizePending = TRUE;
 \t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpSendDisplaySize) object:nil];
@@ -209,6 +225,53 @@ delegate = replace_once(delegate, anchor, '''\t[mrdpView setNeedsDisplay:YES];
 \tif (macWindowResizePending && size.width >= 1 && size.height >= 1 &&
 \t    mac_request_display_resize((UINT32)size.width, (UINT32)size.height))
 \t\tmacWindowResizePending = FALSE;
+}
+
+- (void)rdpQueueUserWindowChange
+{
+\tif (!context || !mrdpView || !mrdpView.is_connected || !macWindowBaselineSet) return;
+\tNSSize size = [[window contentView] bounds].size;
+\tif (size.width < 1 || size.height < 1 || NSEqualSizes(size, macWindowBaseline)) return;
+\tmacWindowBaseline = size;
+\tmacWindowResizePending = TRUE;
+\t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpSendDisplaySize) object:nil];
+\t[self performSelector:@selector(rdpSendDisplaySize) withObject:nil afterDelay:0.7];
+}
+
+- (void)rdpUserResizeStarted:(NSNotification *)notification
+{
+\t(void)notification;
+\tmacUserIsResizing = TRUE;
+}
+
+- (void)rdpUserResizeEnded:(NSNotification *)notification
+{
+\t(void)notification;
+\tmacUserIsResizing = FALSE;
+\t[self rdpQueueUserWindowChange];
+}
+
+- (void)rdpFullscreenWillChange:(NSNotification *)notification
+{
+\t(void)notification;
+\tmacUserFullscreenChange = macWindowBaselineSet && mrdpView && mrdpView.is_connected;
+}
+
+- (void)rdpFullscreenDidChange:(NSNotification *)notification
+{
+\t(void)notification;
+\tif (!macUserFullscreenChange) return;
+\tmacUserFullscreenChange = FALSE;
+\t[self rdpQueueUserWindowChange];
+}
+
+- (BOOL)windowShouldZoom:(NSWindow *)sender toFrame:(NSRect)frame
+{
+\t(void)sender; (void)frame;
+\t/* The zoom frame can be applied after this delegate returns. */
+\t[NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(rdpQueueUserWindowChange) object:nil];
+\t[self performSelector:@selector(rdpQueueUserWindowChange) withObject:nil afterDelay:0.7];
+\treturn YES;
 }
 
 - (void)rdpDisplayReady:(NSNotification *)notification
@@ -237,6 +300,22 @@ delegate = replace_once(delegate, anchor, anchor + '''
 \t[[NSNotificationCenter defaultCenter] addObserver:self
 \t                                         selector:@selector(rdpDisplayReady:)
 \t                                             name:NSWindowDidEnterFullScreenNotification object:window];''')
+anchor = '\t                                             name:NSWindowDidEnterFullScreenNotification object:window];'
+delegate = replace_once(delegate, anchor, anchor + '''
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpUserResizeStarted:)
+\t                                             name:NSWindowWillStartLiveResizeNotification object:window];
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpUserResizeEnded:)
+\t                                             name:NSWindowDidEndLiveResizeNotification object:window];
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpFullscreenWillChange:)
+\t                                             name:NSWindowWillEnterFullScreenNotification object:window];
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpFullscreenWillChange:)
+\t                                             name:NSWindowWillExitFullScreenNotification object:window];
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpFullscreenDidChange:)
+\t                                             name:NSWindowDidEnterFullScreenNotification object:window];
+\t[[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(rdpFullscreenDidChange:)
+\t                                             name:NSWindowDidExitFullScreenNotification object:window];
+\tif (![window delegate]) [window setDelegate:(id<NSWindowDelegate>)self];
+\t[window setMaxSize:NSMakeSize(10000, 10000)];''')
 # Keep the initially requested desktop resolution, but fit its containing
 # window inside a smaller screen's visible area in AppKit logical points.
 anchor = '\touterRect.size = [[view window] frameRectForContentRect:innerRect].size;'
