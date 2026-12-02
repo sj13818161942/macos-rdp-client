@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/build"
 PREFIX="$WORK/deps"
 # Bump by 0.1 for each subsequent release.
-APP_VERSION="1.8"
+APP_VERSION="1.9"
 export MACOSX_DEPLOYMENT_TARGET=10.15
 mkdir -p "$WORK" "$PREFIX" "$ROOT/dist"
 cd "$WORK"
