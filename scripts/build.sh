@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/build"
 PREFIX="$WORK/deps"
 # Bump by 0.1 for each subsequent release.
-APP_VERSION="2.0"
+APP_VERSION="2.1"
 export MACOSX_DEPLOYMENT_TARGET=10.15
 mkdir -p "$WORK" "$PREFIX" "$ROOT/dist"
 cd "$WORK"
@@ -36,36 +36,12 @@ cc -mmacosx-version-min=10.15 -I"$PREFIX/include" "$WORK/check-legacy.c" "$PREFI
 cd "$WORK"
 git clone --depth 1 --branch 3.33.1 https://github.com/FreeRDP/FreeRDP.git freerdp
 python3 "$ROOT/scripts/patch_drive_zone.py" "$WORK/freerdp"
-# Debug build: reveal only the password field in FreeRDP's login dialog.
+python3 "$ROOT/scripts/patch_password_toggle.py" "$WORK/freerdp/client/Mac"
 python3 - "$WORK/freerdp/client/Mac" <<'PY'
 from pathlib import Path
 import sys
-import xml.etree.ElementTree as ET
 
 root = Path(sys.argv[1])
-files = list(root.rglob('PasswordDialog.xib'))
-assert len(files) == 1, 'Expected one PasswordDialog.xib'
-path = files[0]
-tree = ET.parse(path)
-outlets = [e for e in tree.iter('outlet') if e.get('property') == 'passwordText']
-assert len(outlets) == 1, 'Password field outlet not found'
-fields = [e for e in tree.iter() if e.get('id') == outlets[0].get('destination')]
-assert len(fields) == 1 and fields[0].tag == 'secureTextField', 'Unexpected password field'
-field = fields[0]
-field.tag = 'textField'
-cells = list(field.iter('secureTextFieldCell'))
-assert len(cells) == 1, 'Unexpected password cell'
-cells[0].tag = 'textFieldCell'
-for child in list(cells[0]):
-    if child.tag == 'allowedInputSourceLocales':
-        cells[0].remove(child)
-tree.write(path, encoding='UTF-8', xml_declaration=True)
-source = root / 'PasswordDialog.m'
-text = source.read_text()
-old = 'Authenticate to %@'
-assert text.count(old) == 1
-source.write_text(text.replace(old, 'Authenticate to %@ (debug: password visible)'))
-
 # The legacy Mac client implements smart-sizing drawing and mouse mapping, but
 # does not update its client dimensions when the user resizes the window.
 delegate = root / 'cli' / 'AppDelegate.m'
