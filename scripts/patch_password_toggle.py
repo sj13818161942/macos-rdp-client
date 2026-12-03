@@ -6,6 +6,7 @@ only while the user asks to see the password; nothing is saved to disk.
 """
 from pathlib import Path
 import sys
+import xml.etree.ElementTree as ET
 
 
 def replace_once(text, before, after):
@@ -16,6 +17,15 @@ def replace_once(text, before, after):
 
 
 root = Path(sys.argv[1])
+# Fail the build rather than accidentally shipping an unmasked default field.
+nib = ET.parse(root / "PasswordDialog.xib")
+outlets = [e for e in nib.iter("outlet") if e.get("property") == "passwordText"]
+if len(outlets) != 1:
+    raise RuntimeError("password field outlet not found")
+fields = [e for e in nib.iter() if e.get("id") == outlets[0].get("destination")]
+if len(fields) != 1 or fields[0].tag != "secureTextField":
+    raise RuntimeError("password field must remain secure by default")
+
 header_path = root / "PasswordDialog.h"
 header = header_path.read_text(encoding="utf-8")
 header = replace_once(header, "\tNSTextField *passwordText;\n", """\
@@ -56,7 +66,7 @@ source = replace_once(source, "\t[self.window setTitle:self.serverHostname];", "
 \t    [visiblePasswordText.topAnchor constraintEqualToAnchor:self.passwordText.topAnchor],
 \t    [visiblePasswordText.bottomAnchor constraintEqualToAnchor:self.passwordText.bottomAnchor],
 \t    [showPasswordButton.leadingAnchor constraintEqualToAnchor:self.passwordText.leadingAnchor],
-\t    [showPasswordButton.topAnchor constraintEqualToAnchor:self.passwordText.bottomAnchor constant:-6]
+\t    [showPasswordButton.topAnchor constraintEqualToAnchor:self.passwordText.bottomAnchor constant:12]
 \t]];
 \t[showPasswordButton setNextKeyView:[self.passwordText nextKeyView]];
 \t[self.usernameText setNextKeyView:self.passwordText];
