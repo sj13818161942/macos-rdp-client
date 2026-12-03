@@ -4,7 +4,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 WORK="$ROOT/build"
 PREFIX="$WORK/deps"
 # Bump by 0.1 for each subsequent release.
-APP_VERSION="1.9"
+APP_VERSION="2.0"
 export MACOSX_DEPLOYMENT_TARGET=10.15
 mkdir -p "$WORK" "$PREFIX" "$ROOT/dist"
 cd "$WORK"
@@ -127,6 +127,7 @@ view.write_text(text)
 PY
 python3 "$ROOT/scripts/patch_dynamic.py" "$WORK/freerdp/client/Mac"
 python3 "$ROOT/scripts/patch_keyboard.py" "$WORK/freerdp/client/Mac"
+python3 "$ROOT/scripts/patch_sleep_reconnect.py" "$WORK/freerdp/client/Mac"
 cmake -S freerdp -B freerdp-build -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DCMAKE_OSX_ARCHITECTURES=x86_64 \
   -DCMAKE_INSTALL_PREFIX="$WORK/install" -DBUILD_SHARED_LIBS=OFF \
